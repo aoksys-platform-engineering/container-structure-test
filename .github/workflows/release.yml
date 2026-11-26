@@ -187,8 +187,14 @@ jobs:
           [[ "$(release/container-structure-test-linux-amd64 version)" == "$TAG" ]]
           printf '%s\n' "$SOURCE_SHA" > release/source-commit.txt
           cp LICENSE release/
-          (cd release && sha256sum container-structure-test-linux-* go-buildinfo-*.txt sbom-*.cdx.json source-commit.txt LICENSE gosec.json > checksums.txt)
           git diff --exit-code -- go.mod go.sum
+      - name: Package verified binaries as Debian packages
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            bash scripts/build-deb.sh "$TAG" "$arch" "release/container-structure-test-linux-$arch" release
+          done
+          (cd release && sha256sum container-structure-test-linux-* container-structure-test_*.deb go-buildinfo-*.txt sbom-*.cdx.json source-commit.txt LICENSE gosec.json > checksums.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: aoksys-release-assets
@@ -222,4 +228,4 @@ jobs:
           fi
           gh release create "$TAG" release/* --target "$SOURCE_SHA" \
             --title "container-structure-test $TAG" \
-            --notes "Unofficial AOK Systems downstream security patch. Updated Go dependencies, Linux amd64/arm64 binaries, checksums, CycloneDX SBOMs and Go build information. Unit tests, upstream Docker integration tests and source/binary govulncheck must pass. Gosec findings are published as a separate report for review."
+            --notes "Unofficial AOK Systems downstream security patch. Updated Go dependencies, Linux amd64/arm64 binaries and Debian packages, checksums, CycloneDX SBOMs and Go build information. Unit tests, upstream Docker integration tests and source/binary govulncheck must pass. Gosec findings are published as a separate report for review."
