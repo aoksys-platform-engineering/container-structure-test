@@ -94,7 +94,7 @@ func (ft FileExistenceTest) Run(driver drivers.Driver) *types.TestResult {
 	}
 	info, err = driver.StatFile(utils.SubstituteEnvVar(ft.Path, config.Env))
 	if info == nil && ft.ShouldExist {
-		result.Errorf(errors.Wrap(err, "Error examining file in container").Error())
+		result.Errorf("%v", errors.Wrap(err, "Error examining file in container"))
 		result.Fail()
 		return result
 	}
