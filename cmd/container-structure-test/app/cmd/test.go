@@ -180,6 +180,23 @@ func run(out io.Writer) error {
 		if err != nil {
 			logrus.Fatalf("error connecting to daemon: %v", err)
 		}
+		// go-dockerclient otherwise selects the minimum API version required by
+		// the Platform query parameter (1.32), which modern daemons reject.
+		// Honor an explicit DOCKER_API_VERSION; otherwise use the daemon's API.
+		if os.Getenv("DOCKER_API_VERSION") == "" {
+			serverVersion, versionErr := client.Version()
+			if versionErr != nil {
+				logrus.Fatalf("error retrieving daemon API version: %v", versionErr)
+			}
+			apiVersion := serverVersion.Get("ApiVersion")
+			if _, versionErr = docker.NewAPIVersion(apiVersion); versionErr != nil {
+				logrus.Fatalf("invalid daemon API version %q: %v", apiVersion, versionErr)
+			}
+			client, err = docker.NewVersionedClientFromEnv(apiVersion)
+			if err != nil {
+				logrus.Fatalf("error connecting to daemon with API version %s: %v", apiVersion, err)
+			}
+		}
 		if err = client.PullImage(docker.PullImageOptions{
 			Platform:     opts.Platform,
 			Repository:   ref.Context().RepositoryStr(),

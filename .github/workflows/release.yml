@@ -46,7 +46,7 @@ jobs:
           set -euo pipefail
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             tag="$(cat .github/release-request.txt)"
-            refresh=true
+            refresh=false
           else
             tag="$INPUT_TAG"
             refresh="$REFRESH"
