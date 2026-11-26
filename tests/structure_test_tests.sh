@@ -216,7 +216,9 @@ fi
 
 HEADER "OCI layout test case"
 
-go install github.com/google/go-containerregistry/cmd/crane
+crane_version="$(go list -m -f '{{.Version}}' github.com/google/go-containerregistry)" || exit 1
+go install "github.com/google/go-containerregistry/cmd/crane@$crane_version" || exit 1
+export PATH="$(go env GOPATH)/bin:$PATH"
 tmp="$(mktemp -d)"
 
 crane pull "$test_image" --format=oci "$tmp" --platform="linux/$go_architecture"

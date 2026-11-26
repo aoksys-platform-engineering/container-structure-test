@@ -1,0 +1,56 @@
+name: Security scan
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '31 5 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOTOOLCHAIN: local
+      CGO_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: '1.27.4'
+      - name: Build locked modules
+        run: |
+          go mod verify
+          go build -mod=readonly -trimpath -o "$RUNNER_TEMP/container-structure-test" ./cmd/container-structure-test
+      - name: Install scanners
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+      - name: Scan source dependencies
+        run: |
+          set -o pipefail
+          "$(go env GOPATH)/bin/govulncheck" ./... | tee "$RUNNER_TEMP/govulncheck-source.txt"
+      - name: Scan binary
+        if: success() || failure()
+        run: |
+          set -o pipefail
+          "$(go env GOPATH)/bin/govulncheck" -mode=binary "$RUNNER_TEMP/container-structure-test" | tee "$RUNNER_TEMP/govulncheck-binary.txt"
+      - name: Gosec static analysis
+        if: success() || failure()
+        run: '"$(go env GOPATH)/bin/gosec" -fmt=json -out="$RUNNER_TEMP/gosec.json" ./...'
+      - name: Archive reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: security-reports
+          path: |
+            ${{ runner.temp }}/govulncheck-*.txt
+            ${{ runner.temp }}/gosec.json

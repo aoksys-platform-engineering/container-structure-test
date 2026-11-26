@@ -1,30 +1,225 @@
-name: Create Release
+name: AOK Systems patch release
 
 on:
   push:
-    tags:
-      - 'v*'
+    branches: [main]
+    paths: ['.github/release-request.txt']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Downstream patch tag (v1.22.1-aoksys.2)
+        required: true
+      refresh:
+        description: Update Go modules before building the release
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: aoksys-release
+  cancel-in-progress: false
+
+env:
+  GOTOOLCHAIN: local
+  GO_VERSION: '1.27.4'
 
 jobs:
-  release:
+  resolve:
+    if: github.repository == 'lorenz-werner/container-structure-test' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.request.outputs.tag }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+      - name: Validate release request
+        id: request
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+          REFRESH: ${{ inputs.refresh }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            tag="$(cat .github/release-request.txt)"
+            refresh=true
+          else
+            tag="$INPUT_TAG"
+            refresh="$REFRESH"
+          fi
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-aoksys\.[1-9][0-9]*$ ]]
+          if gh release view "$tag" >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag or release already exists; refusing to overwrite."
+            exit 1
+          fi
+          printf 'tag=%s\n' "$tag" >> "$GITHUB_OUTPUT"
+          printf 'refresh=%s\n' "$refresh" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache: false
+      - name: Resolve compatible dependency updates
+        if: steps.request.outputs.refresh == 'true'
+        run: |
+          go version
+          go get go@"$GO_VERSION"
+          go get -u -t ./...
+          go mod tidy
+      - name: Test and scan candidate
+        run: |
+          go mod download
+          go mod verify
+          go test -mod=readonly ./...
+          CGO_ENABLED=0 go build -mod=readonly -trimpath -o "$RUNNER_TEMP/cst" ./cmd/container-structure-test
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          "$(go env GOPATH)/bin/govulncheck" ./...
+          "$(go env GOPATH)/bin/govulncheck" -mode=binary "$RUNNER_TEMP/cst"
+          git diff --stat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-go-modules
+          path: |
+            go.mod
+            go.sum
+          if-no-files-found: error
+
+  commit:
+    needs: resolve
+    runs-on: ubuntu-latest
     permissions:
       contents: write
-      packages: write
-    runs-on: ubuntu-latest
-
+    outputs:
+      sha: ${{ steps.commit.outputs.sha }}
     steps:
-    - uses: actions/checkout@v4
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-go-modules
+          path: ${{ runner.temp }}/validated-modules
+      - name: Commit tested module files only
+        id: commit
+        env:
+          TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cp "$RUNNER_TEMP/validated-modules/go.mod" "$RUNNER_TEMP/validated-modules/go.sum" .
+          git add -- go.mod go.sum
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if ! git diff --cached --quiet; then
+            git commit -m "Update validated Go dependencies for $TAG"
+            git push origin HEAD:refs/heads/main
+          else
+            [[ "$(git ls-remote origin refs/heads/main | cut -f1)" == "$(git rev-parse HEAD)" ]]
+          fi
+          printf 'sha=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
-    - name: Set up Go
-      uses: actions/setup-go@v5
-      with:
-        go-version-file: 'go.mod'
+  build:
+    needs: [resolve, commit]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      SOURCE_SHA: ${{ needs.commit.outputs.sha }}
+      GOFLAGS: -mod=readonly
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ needs.commit.outputs.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: ${{ env.GO_VERSION }}
+      - name: Unit and upstream Docker integration tests
+        run: |
+          go mod download
+          go mod verify
+          go test ./...
+          docker info
+          make test VERSION="$TAG"
+          git diff --exit-code -- go.mod go.sum
+      - name: Install vulnerability and static scanners
+        run: |
+          go install golang.org/x/vuln/cmd/govulncheck@v1.10.0
+          go install github.com/securego/gosec/v2/cmd/gosec@v2.30.0
+      - name: Source vulnerability scan
+        run: '"$(go env GOPATH)/bin/govulncheck" ./...'
+      - name: Static analysis report (findings require review)
+        run: |
+          mkdir -p release
+          "$(go env GOPATH)/bin/gosec" -no-fail -fmt=json -out=release/gosec.json ./...
+          jq -e 'has("Issues")' release/gosec.json
+      - name: Install checksum-verified Syft
+        env:
+          SYFT_VERSION: '1.57.2'
+        run: |
+          set -euo pipefail
+          work="$(mktemp -d)"
+          archive="syft_${SYFT_VERSION}_linux_amd64.tar.gz"
+          base="https://github.com/anchore/syft/releases/download/v${SYFT_VERSION}"
+          curl -fsSL --retry 3 "$base/$archive" -o "$work/$archive"
+          curl -fsSL --retry 3 "$base/syft_${SYFT_VERSION}_checksums.txt" -o "$work/upstream-checksums.txt"
+          (cd "$work" && awk -v name="$archive" '$2 == name || $2 == "*" name {print}' upstream-checksums.txt > selected-checksum.txt && sha256sum -c selected-checksum.txt)
+          tar -xzf "$work/$archive" -C "$work" syft
+          install -m 0755 "$work/syft" "$RUNNER_TEMP/syft"
+      - name: Build, scan and inventory each Linux binary
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          version_pkg=github.com/GoogleContainerTools/container-structure-test/pkg/version
+          date="$(git show -s --format=%cI HEAD)"
+          for arch in amd64 arm64; do
+            binary="release/container-structure-test-linux-$arch"
+            GOOS=linux GOARCH="$arch" CGO_ENABLED=0 go build -trimpath \
+              -ldflags "-X $version_pkg.version=$TAG -X $version_pkg.buildDate=$date" \
+              -o "$binary" ./cmd/container-structure-test
+            "$(go env GOPATH)/bin/govulncheck" -mode=binary "$binary"
+            go version -m "$binary" > "release/go-buildinfo-linux-$arch.txt"
+            "$RUNNER_TEMP/syft" scan "file:$binary" -o "cyclonedx-json=release/sbom-linux-$arch.cdx.json"
+            jq -e '.bomFormat == "CycloneDX" and (.components | length > 0)' "release/sbom-linux-$arch.cdx.json"
+          done
+          [[ "$(release/container-structure-test-linux-amd64 version)" == "$TAG" ]]
+          printf '%s\n' "$SOURCE_SHA" > release/source-commit.txt
+          cp LICENSE release/
+          (cd release && sha256sum container-structure-test-linux-* go-buildinfo-*.txt sbom-*.cdx.json source-commit.txt LICENSE gosec.json > checksums.txt)
+          git diff --exit-code -- go.mod go.sum
+      - uses: actions/upload-artifact@v4
+        with:
+          name: aoksys-release-assets
+          path: release/
+          if-no-files-found: error
 
-    - name: Run GoReleaser
-      uses: goreleaser/goreleaser-action@v6
-      with:
-        distribution: goreleaser
-        version: latest
-        args: release --clean
-      env:
-        GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+  publish:
+    needs: [resolve, commit, build]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ needs.resolve.outputs.tag }}
+      SOURCE_SHA: ${{ needs.commit.outputs.sha }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: aoksys-release-assets
+          path: release
+      - name: Publish patch to this fork only
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          (cd release && sha256sum -c checksums.txt)
+          [[ "$(cat release/source-commit.txt)" == "$SOURCE_SHA" ]]
+          if gh release view "$TAG" >/dev/null 2>&1 || gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            echo "Tag or release already exists; refusing to overwrite."
+            exit 1
+          fi
+          gh release create "$TAG" release/* --target "$SOURCE_SHA" \
+            --title "container-structure-test $TAG" \
+            --notes "Unofficial AOK Systems downstream security patch. Updated Go dependencies, Linux amd64/arm64 binaries, checksums, CycloneDX SBOMs and Go build information. Unit tests, upstream Docker integration tests and source/binary govulncheck must pass. Gosec findings are published as a separate report for review."
