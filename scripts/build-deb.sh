@@ -38,7 +38,7 @@ Maintainer: AOK Systems <275963125+lorenz-werner@users.noreply.github.com>
 Installed-Size: $installed_size
 Section: utils
 Priority: optional
-Homepage: https://github.com/lorenz-werner/container-structure-test
+Homepage: https://github.com/aoksys-platform-engineering/container-structure-test
 Description: Container Structure Test - downstream security build
  Container image structure verification tool with updated Go dependencies.
 EOF
