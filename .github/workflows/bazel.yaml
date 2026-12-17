@@ -14,3 +14,13 @@ jobs:
     with:
       folders: '["bazel/test"]'
       exclude_windows: true
+  gate:
+    name: Bazel gate
+    runs-on: ubuntu-latest
+    if: always()
+    needs: test
+    steps:
+      - name: Require all Bazel tests
+        env:
+          RESULT: ${{ needs.test.result }}
+        run: test "$RESULT" = success
