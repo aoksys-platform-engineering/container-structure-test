@@ -1,0 +1,51 @@
+schemaVersion: '2.0.0'
+fileContentTests:
+  - name: unprivileged user exists
+    path: /etc/passwd
+    expectedContents: ['nobody:x:65534:.*:/sbin/nologin']
+  - name: root has no login shell
+    path: /etc/passwd
+    expectedContents: ['^root:.*:/sbin/nologin']
+fileExistenceTests:
+  - name: Java home
+    path: /usr/lib/jvm/java-21-openjdk
+    shouldExist: true
+    uid: 0
+    gid: 0
+  - name: Java executable
+    path: /usr/lib/jvm/java-21-openjdk/bin/java
+    isExecutableBy: owner
+  - name: certificate directory
+    path: /etc/ssl/certs
+    shouldExist: true
+    permissions: drwxr-xr-x
+  - name: Java keystore
+    path: /etc/ssl/certs/java/cacerts
+    shouldExist: true
+    permissions: -rw-rw-rw-
+  - name: missing file
+    path: /etc/cst-pipeline-missing
+    shouldExist: false
+commandTests:
+  - name: Java version on stderr
+    command: java
+    args: ['-version']
+    expectedError: ['openjdk version "21\.']
+  - name: two users
+    command: wc
+    args: ['-l', '/etc/passwd']
+    expectedOutput: ['^2 ']
+metadataTest:
+  envVars:
+    - key: JAVA_HOME
+      value: /usr/lib/jvm/java-21-openjdk
+  labels:
+    - key: org.opencontainers.image.source
+      value: '^https://example\.com/'
+      isRegex: true
+    - key: org.opencontainers.image.revision
+      value: '^[a-f0-9]{40}$'
+      isRegex: true
+  exposedPorts: []
+  volumes: []
+  user: '65534'
