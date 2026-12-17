@@ -1,0 +1,60 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "ignorePaths": ["**/node_modules/**", "**/bower_components/**", "**/vendor/**", "**/examples/**"],
+  "timezone": "Europe/Berlin",
+  "schedule": ["before 6am on monday"],
+  "dependencyDashboard": {"enabled": true},
+  "labels": ["dependencies"],
+  "automerge": true,
+  "automergeType": "pr",
+  "platformAutomerge": true,
+  "minimumReleaseAge": "3 days",
+  "prConcurrentLimit": 8,
+  "prHourlyLimit": 2,
+  "postUpdateOptions": ["gomodTidy"],
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 6am on monday"]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["dependencies", "security"],
+    "automerge": true
+  },
+  "packageRules": [
+    {
+      "description": "Update the Go toolchain used by go.mod and CI together",
+      "matchManagers": ["gomod"],
+      "matchDepNames": ["go"],
+      "matchDepTypes": ["golang"],
+      "rangeStrategy": "bump"
+    },
+    {
+      "description": "Track transitive Go modules",
+      "matchManagers": ["gomod"],
+      "matchDepTypes": ["indirect"],
+      "enabled": true
+    },
+    {
+      "description": "Update OpenTelemetry packages together",
+      "matchManagers": ["gomod"],
+      "matchPackageNames": ["/^go\\.opentelemetry\\.io\\//"],
+      "groupName": "OpenTelemetry Go modules"
+    },
+    {
+      "description": "Group updates to the same scanner across workflows",
+      "matchManagers": ["custom.regex"],
+      "groupName": "{{{depName}}} scanner"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/.*\\.ya?ml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\s+[A-Z_]+_VERSION: ['\"](?<currentValue>[^'\"]+)['\"]"
+      ]
+    }
+  ]
+}
