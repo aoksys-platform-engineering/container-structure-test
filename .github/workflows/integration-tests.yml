@@ -33,6 +33,8 @@ jobs:
           go test -mod=readonly ./...
           go build -mod=readonly ./cmd/container-structure-test
           git diff --exit-code -- go.mod go.sum
+      - name: Test image pipeline compatibility
+        run: bash tests/image_pipeline/run.sh ./container-structure-test
       - name: Run upstream Docker integration suite
         env:
           GOFLAGS: -mod=readonly

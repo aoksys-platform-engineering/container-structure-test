@@ -50,6 +50,15 @@ Note that the test framework looks for the provided image in the local Docker
 daemon (if it is not provided as a tar). The `--pull` flag can optionally
 be provided to force a pull of a remote image before running the tests.
 
+The CI image-pipeline compatibility test exercises a synthetic Java image,
+including the JUnit report consumed by image pipelines. Run it locally with
+Docker, Python 3 and a built binary:
+
+```shell
+go build -o container-structure-test ./cmd/container-structure-test
+bash tests/image_pipeline/run.sh ./container-structure-test
+```
+
 ## Example Run
 An example run of the test framework:
 ```shell
