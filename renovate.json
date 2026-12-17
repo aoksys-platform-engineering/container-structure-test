@@ -10,6 +10,8 @@
   "automergeType": "pr",
   "platformAutomerge": true,
   "minimumReleaseAge": "3 days",
+  "internalChecksFilter": "strict",
+  "prCreation": "not-pending",
   "prConcurrentLimit": 8,
   "prHourlyLimit": 2,
   "postUpdateOptions": ["gomodTidy"],
