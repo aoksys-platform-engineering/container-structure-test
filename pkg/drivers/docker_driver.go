@@ -282,7 +282,9 @@ func (d *DockerDriver) ReadFile(target string) ([]byte, error) {
 			if filepath.Clean(header.Name) == path.Base(target) {
 				var b bytes.Buffer
 				stream := bufio.NewWriter(&b)
-				io.Copy(stream, reader)
+				if _, err := io.Copy(stream, reader); err != nil {
+					return nil, err
+				}
 				return b.Bytes(), nil
 			}
 		default:

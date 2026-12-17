@@ -300,15 +300,17 @@ func copyToFile(outfile string, r io.Reader) error {
 	tmpPath := tmpFile.Name()
 
 	_, err = io.Copy(tmpFile, r)
-	tmpFile.Close()
+	if cerr := tmpFile.Close(); err == nil {
+		err = cerr
+	}
 
 	if err != nil {
-		os.Remove(tmpPath)
+		_ = os.Remove(tmpPath)
 		return err
 	}
 
 	if err = os.Rename(tmpPath, outfile); err != nil {
-		os.Remove(tmpPath)
+		_ = os.Remove(tmpPath)
 		return err
 	}
 

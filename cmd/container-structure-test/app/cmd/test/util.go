@@ -55,6 +55,7 @@ func ValidateArgs(opts *config.StructureTestOptions) error {
 }
 
 func Parse(fp string, args *drivers.DriverConfig, driverImpl func(drivers.DriverConfig) (drivers.Driver, error)) (types.StructureTest, error) {
+	// #nosec G304 -- the path is a user-supplied file to inspect (test/CA file path)
 	testContents, err := os.ReadFile(fp)
 	if err != nil {
 		return nil, err
@@ -143,7 +144,7 @@ func ProcessResults(out io.Writer, format unversioned.OutputValue, junitSuiteNam
 		// only output results here if we're in json mode
 		summary.Results = results
 	}
-	output.FinalResults(out, format, junitSuiteName, summary)
+	_ = output.FinalResults(out, format, junitSuiteName, summary)
 
 	return err
 }
