@@ -4,7 +4,7 @@ set -euo pipefail
 sha="${1:?release commit required}"
 deadline=$((SECONDS + 1800))
 while (( SECONDS < deadline )); do
-  checks="$(gh api --paginate --slurp "repos/$GH_REPO/commits/$sha/check-runs?per_page=100")"
+  checks="$(gh api --paginate "repos/$GH_REPO/commits/$sha/check-runs?per_page=100" | jq --slurp '.')"
   state="$(jq -r '
     [.[].check_runs[]] as $runs |
     ["Integration", "Security", "Bazel gate"] |

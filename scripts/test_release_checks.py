@@ -11,7 +11,7 @@ class ReleaseCheckTests(unittest.TestCase):
         script = pathlib.Path(__file__).with_name("wait-for-release-checks.sh")
         with tempfile.TemporaryDirectory() as directory:
             path = pathlib.Path(directory)
-            (path / "checks.json").write_text(json.dumps([{"check_runs": checks}]))
+            (path / "checks.json").write_text(json.dumps({"check_runs": checks}))
             (path / "gh").write_text('#!/bin/sh\ncat "$CHECKS_FILE"\n')
             (path / "sleep").write_text("#!/bin/sh\nexit 42\n")
             (path / "gh").chmod(0o755)
