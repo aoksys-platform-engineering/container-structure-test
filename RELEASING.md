@@ -8,8 +8,10 @@ alerts. The app needs permission to read Dependabot alerts. Without these
 settings Renovate cannot create vulnerability-alert PRs.
 
 Ordinary updates are scheduled for early Monday in Europe/Berlin and have a
-three-day minimum release age. Vulnerability alerts skip the schedule and
-cooldown. Renovate opens PRs and enables GitHub auto-merge, including for major
+three-day minimum release age when the datasource provides release timestamps.
+Renovate waits for its internal checks before opening a PR, so GitHub's
+auto-merge cannot bypass the cooldown. Vulnerability alerts skip the schedule
+and cooldown. Renovate opens PRs and enables GitHub auto-merge, including for major
 updates. Auto-merge is safe only while `main` requires the GitHub Actions
 checks `Integration`, `Security`, and `Bazel gate` and requires branches to be
 up to date. Keep the `security` and `dependencies` labels present. The hosted
