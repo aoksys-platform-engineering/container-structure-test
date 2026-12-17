@@ -115,6 +115,7 @@ func ResetEnvVars(envVars []unversioned.EnvVar) {
 func (d *HostDriver) ProcessCommand(envVars []unversioned.EnvVar, fullCommand []string) (string, string, int, error) {
 	originalVars := SetEnvVars(envVars)
 	defer ResetEnvVars(originalVars)
+	// #nosec G204 -- the host driver executes the commands the user configured in the test file by design
 	cmd := exec.Command(fullCommand[0], fullCommand[1:]...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -144,6 +145,7 @@ func (d *HostDriver) StatFile(path string) (os.FileInfo, error) {
 }
 
 func (d *HostDriver) ReadFile(path string) ([]byte, error) {
+	// #nosec G304 -- reading user-specified files on the host is the purpose of this driver
 	return os.ReadFile(path)
 }
 
@@ -171,7 +173,9 @@ func (d *HostDriver) GetConfig() (unversioned.Config, error) {
 
 	var metadata v1.ConfigFile
 
-	json.Unmarshal(file, &metadata)
+	if err := json.Unmarshal(file, &metadata); err != nil {
+		return unversioned.Config{}, errors.Wrap(err, "Error parsing image config")
+	}
 	config := metadata.Config
 
 	// docker provides these as maps (since they can be mapped in docker run commands)

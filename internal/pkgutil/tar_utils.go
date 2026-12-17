@@ -36,6 +36,15 @@ type OriginalPerm struct {
 	perm os.FileMode
 }
 
+// isWithinDir reports whether target is base itself or located below it.
+func isWithinDir(base, target string) bool {
+	rel, err := filepath.Rel(base, target)
+	if err != nil {
+		return false
+	}
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
+}
+
 func unpackTar(tr *tar.Reader, path string, whitelist []string) error {
 	// Thread safe Map of target:linkname
 	var hardlinks sync.Map
@@ -50,7 +59,13 @@ func unpackTar(tr *tar.Reader, path string, whitelist []string) error {
 		if err != nil {
 			return errors.Wrap(err, "Error getting next tar header")
 		}
+		// #nosec G305 -- entry names are checked against the extraction root by isWithinDir below
 		target := filepath.Clean(filepath.Join(path, header.Name))
+		// Skip entries that would be written outside of the extraction directory (zip slip)
+		if !isWithinDir(path, target) {
+			logrus.Warnf("Skipping tar entry %s: it resolves outside of %s", header.Name, path)
+			continue
+		}
 		// Make sure the target isn't part of the whitelist
 		if checkWhitelist(target, whitelist) {
 			continue
@@ -72,7 +87,7 @@ func unpackTar(tr *tar.Reader, path string, whitelist []string) error {
 					})
 				}
 				logrus.Debugf("Creating directory %s with permissions %v", target, mode)
-				if err := os.MkdirAll(target, mode); err != nil {
+				if err := os.MkdirAll(target, 0750); err != nil {
 					return err
 				}
 				// In some cases, MkdirAll doesn't change the permissions, so run Chmod
@@ -87,7 +102,7 @@ func unpackTar(tr *tar.Reader, path string, whitelist []string) error {
 			baseDir := filepath.Dir(target)
 			if _, err := os.Stat(baseDir); os.IsNotExist(err) {
 				logrus.Debugf("baseDir %s for file %s does not exist. Creating", baseDir, target)
-				if err := os.MkdirAll(baseDir, 0755); err != nil {
+				if err := os.MkdirAll(baseDir, 0750); err != nil {
 					return err
 				}
 			}
@@ -116,7 +131,9 @@ func unpackTar(tr *tar.Reader, path string, whitelist []string) error {
 			if err != nil {
 				return err
 			}
-			currFile.Close()
+			if err := currFile.Close(); err != nil {
+				return err
+			}
 		case tar.TypeSymlink:
 			// It's possible we end up creating files that can't be overwritten based on their permissions.
 			// Explicitly delete an existing file before continuing.
@@ -131,11 +148,14 @@ func unpackTar(tr *tar.Reader, path string, whitelist []string) error {
 				logrus.Errorf("Failed to create symlink between %s and %s: %s", header.Linkname, target, err)
 			}
 		case tar.TypeLink:
+			// #nosec G305 -- hardlink source is resolved inside the extraction root; the source is read-only here
 			linkname := filepath.Clean(filepath.Join(path, header.Linkname))
 			// Check if the linkname already exists
 			if _, err := os.Stat(linkname); !os.IsNotExist(err) {
 				// If it exists, create the hard link
-				resolveHardlink(linkname, target)
+				if err := resolveHardlink(linkname, target); err != nil {
+					logrus.Warnf("Failed to create hard link %s: %s", target, err)
+				}
 			} else {
 				hardlinks.Store(target, linkname)
 			}

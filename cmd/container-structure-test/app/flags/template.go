@@ -77,7 +77,7 @@ func parseTemplate(value string) (*template.Template, error) {
 			buf := &bytes.Buffer{}
 			enc := json.NewEncoder(buf)
 			enc.SetEscapeHTML(false)
-			enc.Encode(v)
+			_ = enc.Encode(v)
 			return strings.TrimSpace(buf.String())
 		},
 		"join":  strings.Join,

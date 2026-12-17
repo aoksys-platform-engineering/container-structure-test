@@ -40,6 +40,7 @@ func getJunitSuiteName(junitSuiteName string) string {
 	return DefaultJunitSuiteName
 }
 
+// #nosec G104 -- best-effort writes to the output stream; write errors are not actionable
 func OutputResult(out io.Writer, result *types.TestResult) {
 	color.Default.Fprintf(out, "=== RUN: %s\n", result.Name)
 	if result.Pass {
@@ -59,6 +60,7 @@ func OutputResult(out io.Writer, result *types.TestResult) {
 	}
 }
 
+// #nosec G104 -- best-effort writes to the output stream; write errors are not actionable
 func Banner(out io.Writer, filename string) {
 	fileStr := fmt.Sprintf("====== Test file: %s ======", filepath.Base(filename))
 	bannerLength = len(fileStr)
@@ -67,6 +69,7 @@ func Banner(out io.Writer, filename string) {
 	color.Purple.Fprintln(out, strings.Repeat("=", bannerLength))
 }
 
+// #nosec G104 -- the text report is written to the output stream on a best-effort basis
 func FinalResults(out io.Writer, format types.OutputValue, junitSuiteName string, result types.SummaryObject) error {
 	if format == types.Json {
 		res, err := json.Marshal(result)

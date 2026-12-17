@@ -48,6 +48,7 @@ func BuildTransport(registry Registry) http.RoundTripper {
 	var tr http.RoundTripper = http.DefaultTransport.(*http.Transport).Clone()
 
 	if _, present := tlsConfiguration.skipTLSVerifyRegistries[registry.RegistryStr()]; present {
+		// #nosec G402 -- skipping TLS verification is an explicit, user-configured option for this registry
 		tr.(*http.Transport).TLSClientConfig = &tls.Config{
 			InsecureSkipVerify: true,
 		}
@@ -65,6 +66,7 @@ func BuildTransport(registry Registry) http.RoundTripper {
 }
 
 func appendCertificate(pool *x509.CertPool, path string) error {
+	// #nosec G304 -- the CA certificate path is provided by the user in the configuration
 	pem, err := ioutil.ReadFile(path)
 	if err != nil {
 		return err

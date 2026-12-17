@@ -143,6 +143,7 @@ func (d *TarDriver) StatFile(path string) (os.FileInfo, error) {
 }
 
 func (d *TarDriver) ReadFile(path string) ([]byte, error) {
+	// #nosec G304 -- path is a file inside the extracted image filesystem, which is confined by the tar driver
 	return os.ReadFile(filepath.Join(d.Image.FSPath, path))
 }
 

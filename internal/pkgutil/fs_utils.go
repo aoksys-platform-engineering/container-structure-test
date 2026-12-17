@@ -60,6 +60,7 @@ func GetFileContents(path string) (*string, error) {
 		return nil, err
 	}
 
+	// #nosec G304 -- GetFileContents reads files the user asked to inspect
 	contents, err := ioutil.ReadFile(path)
 	if err != nil {
 		return nil, err
@@ -159,10 +160,12 @@ func CheckSameFile(f1name, f2name string) (bool, error) {
 	}
 
 	// Next, check file contents
+	// #nosec G304 -- comparing user-specified files is the purpose of this function
 	f1, err := ioutil.ReadFile(f1name)
 	if err != nil {
 		return false, err
 	}
+	// #nosec G304 -- comparing user-specified files is the purpose of this function
 	f2, err := ioutil.ReadFile(f2name)
 	if err != nil {
 		return false, err
@@ -195,6 +198,7 @@ func HasFilepathPrefix(path, prefix string) bool {
 
 // given a path to a directory, check if it has any contents
 func DirIsEmpty(path string) (bool, error) {
+	// #nosec G304 -- checking emptiness of a user-specified directory is the purpose of this function
 	f, err := os.Open(path)
 	if err != nil {
 		return false, err
